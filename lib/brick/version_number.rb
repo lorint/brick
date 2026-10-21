@@ -5,7 +5,7 @@ module Brick
   module VERSION
     MAJOR = 1
     MINOR = 0
-    TINY = 253
+    TINY = 254
 
     # PRE is nil unless it's a pre-release (beta, RC, etc.)
     PRE = nil
