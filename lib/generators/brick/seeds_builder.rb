@@ -37,12 +37,12 @@ module Brick
           # Generate a list of viable models that can be chosen
           # First start with any existing models that have been defined ...
           existing_models = ActiveRecord::Base.descendants.each_with_object({}) do |m, s|
-            s[m.table_name] = SeedModel.new(m.table_name, m, false) if !m.abstract_class? && !m.is_view? && m.table_exists?
+            s[(bc = m.base_class).name] = SeedModel.new(m.table_name, bc, false) if !m.abstract_class? && !m.is_view? && m.table_exists?
           end
           models = (existing_models.values +
                     # ... then add models which can be auto-built by Brick
                     relations.reject do |k, v|
-                      k.is_a?(Symbol) || (v.key?(:isView) && v[:isView] == true) || existing_models.key?(k)
+                      k.is_a?(Symbol) || (v.key?(:isView) && v[:isView] == true) || existing_models.key?(v[:class_name])
                     end.map { |k, v| SeedModel.new(k, v[:class_name].constantize, true) }
                    ).sort { |a, b| a.to_s <=> b.to_s }
           if models.empty?

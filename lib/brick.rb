@@ -52,14 +52,14 @@ if ActiveRecord.version >= ::Gem::Version.new('4') && ActiveRecord.version < ::G
     [
      # Change 1 - Line 904
      ['build_joins(arel, joins_values.flatten) unless joins_values.empty?',
-    "build_joins(arel, joins_values.flatten) unless joins_values.empty?
+      "build_joins(arel, joins_values.flatten) unless joins_values.empty?
       build_left_outer_joins(arel, left_outer_joins_values.flatten) unless left_outer_joins_values.empty?"
      ],
      # Change 2 - Line 992
      ["raise 'unknown class: %s' % join.class.name
         end
       end",
-   "raise 'unknown class: %s' % join.class.name
+      "raise 'unknown class: %s' % join.class.name
         end
       end
 
@@ -927,11 +927,39 @@ if (is_postgres = (Object.const_defined?('PG::VERSION') || Gem::Specification.fi
   )
 end
 
+# Allow ActiveRecord < 6.1 to work with Ruby 3.0 and later
+if ActiveRecord.version < ::Gem::Version.new('6.0a') && ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('3.0')
+  ::Brick::Util._patch_require(
+    'active_record/connection_adapters/abstract/database_statements.rb', '/activerecord',
+    ['  def transaction(requires_new: nil, isolation: nil, joinable: true)',
+     "  def transaction(options = {}, requires_new: nil, isolation: nil, joinable: true)
+      requires_new ||= options.fetch(:requires_new, nil)
+      isolation ||= options.fetch(:isolation, nil)"]
+  )
+end
+
 require 'active_record'
 require 'active_record/relation'
 # To support adding left_outer_join
 require 'active_record/relation/query_methods' if ActiveRecord.version < ::Gem::Version.new('5')
 require 'rails/railtie' if ActiveRecord.version < ::Gem::Version.new('4.2')
+
+# Allow ActiveRecord < 6.1 to work with Ruby 3.0 and later
+if ActiveRecord.version < ::Gem::Version.new('6.0a') && ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('3.0')
+  ::ActiveRecord::Base.class_exec do
+    class << self
+      def transaction(options = {}, &block)
+        connection.transaction(**options, &block)
+      end
+    end
+  end
+  # ::Brick::Util._patch_require(
+  #   'active_record/transactions.rb', '/activerecord',
+  #   ['  connection.transaction(options, &block)',
+  #    "  connection.transaction(**options, &block)"],
+  #   :Transactions
+  # )
+end
 
 if Object.const_defined?('Rails')
   # Rake tasks
@@ -1291,6 +1319,18 @@ ActiveSupport.on_load(:active_record) do
                    {}
                  end
         _original_initialize(klass, *args, **kwargs)
+      end
+    end
+  end
+
+  # Allow ActiveRecord < 6.1 to work with Ruby 3.1 and later
+  if ActiveRecord.version < ::Gem::Version.new('6.1a') && ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('3.1')
+    require 'active_record/connection_adapters/abstract/transaction'
+    ::ActiveRecord::ConnectionAdapters::Transaction.class_exec do
+      alias _original_initialize initialize
+      def initialize(connection, options, kwargs = {}, run_commit_callbacks: false)
+        kwargs[:run_commit_callbacks] = run_commit_callbacks unless kwargs.key?(:run_commit_callbacks)
+        _original_initialize(connection, options, **kwargs)
       end
     end
   end

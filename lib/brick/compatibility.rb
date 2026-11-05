@@ -28,6 +28,9 @@ if ActiveRecord.version < ::Gem::Version.new('6.0a') && ::Gem::Version.new(RUBY_
   end
 end
 
+# Allow ActiveSupport >= 6.0 to work along with newer versions of the concurrent-ruby gem
+require 'logger' if Gem.loaded_specs['concurrent-ruby']&.version >= ::Gem::Version.new('1.3.5') && Gem.loaded_specs['logger']
+
 # Allow ActiveRecord < 3.2 to work with Ruby 2.7 and later
 if ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('2.7')
   if ActiveRecord.version < ::Gem::Version.new('3.2')
@@ -119,7 +122,7 @@ if Object.const_defined?('ActionPack') && !ActionPack.respond_to?(:version)
     end
   end
 end
-if Object.const_defined?('Bundler') && Bundler.locked_gems&.dependencies&.key?('action_view')
+if Gem.loaded_specs['actionview']
   require 'action_view' # Needed for Rails <= 4.0
   module ::ActionView
     if Object.const_defined?('ActionView') && !ActionView.respond_to?(:version)
@@ -179,6 +182,30 @@ if ActiveRecord.version < ::Gem::Version.new('5.0') && ::Gem::Version.new(RUBY_V
         def self.parse(source, opts = {})
           ::JSON::Parser.new(source, **opts).parse
         end
+      end
+    end
+  end
+end
+
+# In ActiveSupport older than 8.1, the quirks_mode keyword argument is passed when #to_json is called.  This is
+# incompatible with the JSON gem v3.0 and newer.
+if Object.const_defined?('ActiveSupport') && ActiveRecord.version < ::Gem::Version.new('8.1') && Gem.loaded_specs['json'].version >= ::Gem::Version.new('3.0')
+  module ActiveSupport::JSON
+    class << self
+      def decode(json)
+        data = ::JSON.parse(json)
+
+        if ActiveSupport.parse_json_times
+          convert_dates_from(data)
+        else
+          data
+        end
+      end
+    end
+    Encoding::JSONGemEncoder.class_exec do
+      private
+      def stringify(jsonified)
+        ::JSON.generate(jsonified, max_nesting: false)
       end
     end
   end
