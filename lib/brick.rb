@@ -1593,6 +1593,14 @@ module ActiveRecord
         result
       end
 
+    elsif private_instance_methods.include?(:classify_join_values) # AR >= 8.2
+      alias _brick_classify_join_values classify_join_values
+      def classify_join_values(associations)
+        result = _brick_classify_join_values(associations)
+        result.association_names.instance_variable_set(:@relation, self)
+        result
+      end
+
     # else # AR 4.2 and older
     #   alias _brick_build_joins build_joins
     #   def build_joins(manager, joins)
@@ -1682,9 +1690,10 @@ module ActiveRecord
 
       private
 
-        # %%% Pretty much have to flat-out replace this guy (I think anyway)
-        # Good with Rails 5.2.4 through 7.1 on this
+        # Have to flat-out replace this guy
+        # Good with Rails 5.2.4 through 8.2 on this
         # Ransack gem includes Polyamorous which replaces #build in a different way (which we handle below)
+        # (Will need updating if this PR gets merged:  https://github.com/rails/rails/pull/60171)
         if Gem::Dependency.new('ransack').matching_specs.empty?
           def build(associations, base_klass, root = nil, path = '')
             root ||= associations
@@ -1696,6 +1705,8 @@ module ActiveRecord
               if reflection.polymorphic?
                 raise EagerLoadPolymorphicError.new(reflection)
               end
+
+              Deprecation.guard(reflection) { "referenced in query to join its table" } if ActiveRecord.version >= Gem::Version.new('8.1.0a')
 
               link_path = path.blank? ? name.to_s : path + ".#{name}"
               ja = JoinAssociation.new(reflection, build(right, reflection.klass, root, link_path))
