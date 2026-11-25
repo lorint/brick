@@ -14,7 +14,11 @@ module Brick
 
       def generate_seeds(relations = nil)
         action = 'Overwrite'
-        if File.exist?((seed_file_path = "#{::Rails.root}/db/seed") + 's.rb')
+        unless Dir.exist?(db_folder = "#{::Rails.root}/db")
+          Dir.mkdir(db_folder)
+          puts 'Created /db folder'
+        end
+        if File.exist?((seed_file_path = "#{db_folder}/seed") + 's.rb')
           puts "WARNING: seeds file #{seed_file_path}s.rb appears to already be present.\nAppend or Overwrite?"
           return if (action = gets_list(list: ['Cancel', 'Append', 'Overwrite'])) == 'Cancel'
 
@@ -149,16 +153,28 @@ module Brick
             # tbl_code = tbl_parts.length == 1 ? ":#{tbl_parts.first}" : "'#{tbl}'"
 
             has_rows = false
-            is_empty = true
             collection = nil
             klass_name = if is_airtable
                            airtable_table = relation[:airtable_table]
                            ::Brick.config.table_name_prefixes&.fetch(tbl, nil) ||
                              tbl.singularize.camelize
                          else
-                           # Must convert to a symbol when doing ORDER BY due to this ActiveRecord nuance:
-                           # https://github.com/rails/rails/issues/2601
-                           collection = klass.order(*pkey_cols.map(&:to_sym)).enum_for unless relation[:pkey].empty?
+                           collection = if klass.respond_to?(:with_recursive) &&
+                                           (srbts = klass.reflect_on_all_associations.select { |a| a.macro == :belongs_to && a.klass == klass && a.association_primary_key == klass.primary_key }) &&
+                                           srbts.present?
+                                          klass.with_recursive(
+                                            _brick_recursive_child: [
+                                              klass.where(srbts.first.foreign_key => nil),
+                                              klass.joins("JOIN _brick_recursive_child ON #{srbts.first.table_name}.#{srbts.first.foreign_key} = _brick_recursive_child.#{klass.primary_key}")
+                                            ]
+                                          )
+                                        elsif relation[:pkey].empty?
+                                          # Must convert to a symbol when doing ORDER BY due to this ActiveRecord nuance:
+                                          # https://github.com/rails/rails/issues/2601
+                                          klass.order(*pkey_cols.map(&:to_sym)).enum_for
+                                        else
+                                          klass.all
+                                        end
                            klass.name
                          end
             seed_rows = +''
@@ -209,7 +225,6 @@ module Brick
                 seed_rows << "\n  puts 'Seeding: #{klass_name}'\n"
                 puts "Preparing: #{klass_name}  — #{batch_num}"
               end
-              is_empty = false
               # For Airtable, take off the "rec___" prefix
               pk_val = is_airtable ? airtable_id[3..-1] : brick_escape(orig_pk_val = obj.attributes_before_type_cast[pkey_cols.first])
               pk_val = -pk_val if pk_val.is_a?(Numeric) && pk_val < 0
