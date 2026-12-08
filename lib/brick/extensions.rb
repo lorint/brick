@@ -448,7 +448,10 @@ module ActiveRecord
                         end
       model_path = ::Rails.application.routes.url_helpers.send("#{_brick_index || table_name}_path".to_sym)
       model_path << "__?#{self.inheritance_column}=#{self.name}" if self != base_class
-      av_class = Class.new.extend(ActionView::Helpers::UrlHelper)
+      av_class = Class.new.extend(
+        (ActionView.version >= Gem::Version.new("8.2.0a")) ? ActionView::Helpers::NavigationHelper : ActionView::Helpers::UrlHelper
+      )
+      av_class.extend(ActionView::Helpers::UrlHelper) unless av_class.respond_to?(:url_for)
       av_class.extend(ActionView::Helpers::TagHelper) if ActionView.version < ::Gem::Version.new('7')
       link = av_class.link_to(assoc_html_name ? name : assoc_name, model_path)
       assoc_html_name ? "#{assoc_name}-#{link}".html_safe : link
