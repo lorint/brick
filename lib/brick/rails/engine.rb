@@ -597,18 +597,35 @@ window.addEventListener(\"popstate\", linkSchemas);
           end
 
           ActionView::LookupContext.class_exec do
-            # Used by Rails 5.0 and above
-            alias :_brick_template_exists? :template_exists?
-            def template_exists?(*args, **options)
-              (::Brick.config.add_search && args.first == 'search') ||
-              (::Brick.config.add_status && args.first == 'status') ||
-              (::Brick.config.add_orphans && args.first == 'orphans') ||
-              (args.first == 'crosstab') ||
-              _brick_template_exists?(*args, **options) ||
-              # By default do not auto-create a template when it's searching for an application.html.erb, which comes in like:  ["edit", ["games", "application"]]
-              # (Although specifying a class name for controllers_inherit_from will override this.)
-              ((args[1].length == 1 || ::Brick.config.controllers_inherit_from.present? || args[1][-1] != 'application') &&
-               set_brick_model(args, @_brick_req_params))
+            if ActionView.version >= Gem::Version.new("8.2.0a")
+              # Rails 8.2 and later need this based on this commit:  https://github.com/rails/rails/commit/68b06a0a564
+              alias :_brick_find :find
+              def find(*args, **options)
+                is_found = (::Brick.config.add_search && args.first == 'search') ||
+                (::Brick.config.add_status && args.first == 'status') ||
+                (::Brick.config.add_orphans && args.first == 'orphans') ||
+                (args.first == 'crosstab') ||
+                (found = _brick_find(*args, **options)) ||
+                # By default do not auto-create a template when it's searching for an application.html.erb, which comes in like:  ["edit", ["games", "application"]]
+                # (Although specifying a class name for controllers_inherit_from will override this.)
+                ((args[1].length == 1 || ::Brick.config.controllers_inherit_from.present? || args[1][-1] != 'application') &&
+                 set_brick_model(args, @_brick_req_params))
+
+                found || (is_found && find_template(*args, **options))
+              end
+            else # Used by Rails 5.0 - 8.1
+              alias :_brick_template_exists? :template_exists?
+              def template_exists?(*args, **options)
+                (::Brick.config.add_search && args.first == 'search') ||
+                (::Brick.config.add_status && args.first == 'status') ||
+                (::Brick.config.add_orphans && args.first == 'orphans') ||
+                (args.first == 'crosstab') ||
+                _brick_template_exists?(*args, **options) ||
+                # By default do not auto-create a template when it's searching for an application.html.erb, which comes in like:  ["edit", ["games", "application"]]
+                # (Although specifying a class name for controllers_inherit_from will override this.)
+                ((args[1].length == 1 || ::Brick.config.controllers_inherit_from.present? || args[1][-1] != 'application') &&
+                 set_brick_model(args, @_brick_req_params))
+              end
             end
 
             def set_brick_model(find_args, params)
