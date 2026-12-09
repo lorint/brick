@@ -686,23 +686,93 @@ module ActiveRecord
                         end
     end
 
-    def brick_select(*args, **kwargs)
+    # Smart Brick #where and #group that automatically add the inner JOINs when you have a query like:
+    #   Customer.brick_where('orders.order_details.order_date' => '2005-1-1', 'orders.employee.first_name' => 'Nancy')
+    def brick_where(opts)
+      if opts.is_a?(Hash)
+        _brick_expand_dotted(opts.keys) do |sql_names|
+          if sql_names&.present?
+            self.where!(sql_names.zip(opts.values).to_h)
+          else
+            self.where!(opts)
+          end
+        end
+      else
+        self.where!(opts)
+      end
+    end
+
+    def brick_group(*args, withhold_ids: true)
+      grouping = args[0].is_a?(Array) ? args[0] : args
+      _brick_expand_dotted(grouping) do |sql_names|
+        if sql_names&.present?
+          self.group!(sql_names)
+        else
+          self.group!(grouping)
+        end
+      end
+    end
+
+    # %%% Old one:
+    # # Smart Brick #where that automatically adds the inner JOINs when you have a query like:
+    # #   Customer.brick_where('orders.order_details.order_date' => '2005-1-1', 'orders.employee.first_name' => 'Nancy')
+    # # Way to make it a more intrinsic part of ActiveRecord
+    # # alias _brick_where! where!
+    # # def where!(opts, *rest)
+    # def brick_where(opts)
+    #   if opts.is_a?(Hash)
+    #     # && joins_values.empty? # Make sure we don't step on any toes if they've already specified JOIN things
+    #     ja = nil
+    #     opts.each do |k, v|
+    #       # JOIN in all the same ways as the pathing describes
+    #       if k.is_a?(String) && (ref_parts = k.split('.')).length > 1
+    #         (ja ||= ::Brick::JoinArray.new).add_parts(ref_parts)
+    #       end
+    #     end
+    #     conditions = opts
+    #     if ja&.present?
+    #       if ActiveRecord.version < Gem::Version.new('4.2')
+    #         self.joins_values += ja # Same as:  joins!(ja)
+    #       else
+    #         self.joins!(ja)
+    #       end
+    #       @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
+    #       conditions = opts.each_with_object({}) do |v, s|
+    #         if (ref_parts = v.first.split('.')).length > 1 &&
+    #            (tbl = brick_links[ref_parts[0..-2].join('.')])
+    #           s["#{tbl}.#{ref_parts.last}"] = v.last
+    #         else
+    #           s[v.first] = v.last
+    #         end
+    #       end
+    #     end
+    #   end
+    #   # If you want it to be more intrinsic with ActiveRecord, do this instead:  super(conditions, *rest)
+    #   self.where!(conditions)
+    # end
+
+    # Smart Brick #select and #pluck that work along with the main querying engine
+    def brick_select(*args)
       selects = args[0].is_a?(Array) ? args[0] : args
-      _brick_querying(selects, **kwargs)
-      select(selects)
+      _brick_expand_dotted(selects) do |sql_names|
+        if sql_names&.present?
+          self.select(sql_names)
+        else
+          self.select(selects)
+        end
+      end
     end
 
     def brick_pluck(*args, withhold_ids: true, **kwargs)
       selects = args[0].is_a?(Array) ? args[0] : args
       _brick_querying(selects, withhold_ids: withhold_ids, **kwargs)
-      pluck(selects)
-    end
-
-    def brick_group(*args, **kwargs)
-      grouping = args[0].is_a?(Array) ? args[0] : args
-      _brick_querying(select_values.frozen? ? select_values.dup : select_values,
-                      grouping: grouping, **kwargs)
-      self
+      _brick_expand_dotted(selects) do |sql_names|
+        if sql_names&.present?
+          self.pluck(sql_names)
+        else
+          self.pluck(selects)
+        end
+      end
     end
 
     # Build out an AR relation that queries for a list of objects, and include all the appropriate JOINs to later apply DSL using #brick_descrip
@@ -1257,43 +1327,6 @@ JOIN (SELECT #{hm_selects.map { |s| _br_quoted_name("#{'br_t0.' if from_clause}#
       wheres unless wheres.empty? # Return the specific parameters that we did use
     end
 
-    # Smart Brick #where that automatically adds the inner JOINs when you have a query like:
-    #   Customer.brick_where('orders.order_details.order_date' => '2005-1-1', 'orders.employee.first_name' => 'Nancy')
-    # Way to make it a more intrinsic part of ActiveRecord
-    # alias _brick_where! where!
-    # def where!(opts, *rest)
-    def brick_where(opts)
-      if opts.is_a?(Hash)
-        # && joins_values.empty? # Make sure we don't step on any toes if they've already specified JOIN things
-        ja = nil
-        opts.each do |k, v|
-          # JOIN in all the same ways as the pathing describes
-          if k.is_a?(String) && (ref_parts = k.split('.')).length > 1
-            (ja ||= ::Brick::JoinArray.new).add_parts(ref_parts)
-          end
-        end
-        conditions = opts
-        if ja&.present?
-          if ActiveRecord.version < Gem::Version.new('4.2')
-            self.joins_values += ja # Same as:  joins!(ja)
-          else
-            self.joins!(ja)
-          end
-          @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
-          conditions = opts.each_with_object({}) do |v, s|
-            if (ref_parts = v.first.split('.')).length > 1 &&
-               (tbl = brick_links[ref_parts[0..-2].join('.')])
-              s["#{tbl}.#{ref_parts.last}"] = v.last
-            else
-              s[v.first] = v.last
-            end
-          end
-        end
-      end
-      # If you want it to be more intrinsic with ActiveRecord, do this instead:  super(conditions, *rest)
-      self.where!(conditions)
-    end
-
   private
 
     def unique63(name, previous)
@@ -1308,7 +1341,37 @@ JOIN (SELECT #{hm_selects.map { |s| _br_quoted_name("#{'br_t0.' if from_clause}#
       previous << name
       name
     end
-  end
+
+    def _brick_expand_dotted(opts, &block)
+      # && joins_values.empty? # Make sure we don't step on any toes if they've already specified JOIN things
+      ja_newness = (@_brick_join_array ||= ::Brick::JoinArray.new)
+      opts.each do |k, v|
+        # JOIN in all the same ways as the pathing describes
+        if (ref_parts = k.to_s.split('.')).length > 1
+          ja_newness.add_parts(ref_parts)
+          @_brick_join_array&.add_parts(ref_parts)
+        end
+      end
+      if ja_newness&.present?
+        if ActiveRecord.version < Gem::Version.new('4.2')
+          self.joins_values += ja_newness # Same as:  joins!(ja_newness)
+        else
+          self.joins!(ja_newness)
+        end
+        @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
+        # Return an array of SQL-compatible column names
+        sql_names = opts.each_with_object([]) do |k, s|
+          if (ref_parts = k.to_s.split('.')).length > 1 &&
+              (tbl = brick_links[ref_parts[0..-2].join('.')])
+            s << "#{tbl}.#{ref_parts.last}"
+          else
+            s << k
+          end
+        end
+      end
+      yield(sql_names)
+    end
+  end # ActiveRecord::Relation
 
   module Inheritance
     module ClassMethods

@@ -2667,11 +2667,12 @@ RSpec.describe 'Employee', type: :model do
 
   # end
 
-  it 'should be able to use #brick_where and #brick_select together to create appropriate JOINs' do
+  it 'should be able to use #brick_where, #brick_group, and #brick_select together to create appropriate JOINs' do
     import_stuff
 
     rel = Order.brick_where('employee.first_name' => 'Nancy')
-               .brick_select(:id, 'order_details.product.product_name', 'customer.company_name')
+               .brick_group('order_details.product.category.category_name')
+               .brick_select('order_details.product.category.category_name', 'order_details.product.product_name', 'customer.company_name', 'COUNT(*) AS count')
 
     expect(rel.brick_links).to eq(
       {
@@ -2679,7 +2680,8 @@ RSpec.describe 'Employee', type: :model do
         "order_details.product" => "products",
         "order_details" => "order_details",
         "employee" => "employees",
-        "customer" => "customers"
+        "customer" => "customers",
+        "order_details.product.category" => "categories"
       }
     )
   end
