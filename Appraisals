@@ -10,7 +10,7 @@
 # > https://github.com/thoughtbot/appraisal
 
 appraise 'ar-3.0' do
-  gem 'activerecord', '~> 3.0'
+  gem 'activerecord', '~> 3.0.0'
 
   gem 'database_cleaner', '~> 1.6'
   gem 'ffaker', '~> 2.11'
@@ -26,7 +26,7 @@ appraise 'ar-3.0' do
 end
 
 appraise 'ar-3.1' do
-  gem 'activerecord', '~> 3.1'
+  gem 'activerecord', '~> 3.1.0'
 
   gem 'database_cleaner', '~> 1.6'
   gem 'ffaker', '~> 2.11'
@@ -42,7 +42,7 @@ appraise 'ar-3.1' do
 end
 
 appraise 'ar-3.2' do
-  gem 'activerecord', '~> 3.2'
+  gem 'activerecord', '~> 3.2.0'
 
   gem 'database_cleaner', '~> 1.6'
   gem 'ffaker', '~> 2.11'
@@ -58,7 +58,7 @@ appraise 'ar-3.2' do
 end
 
 appraise 'ar-4.0' do
-  gem 'activerecord', '~> 4.0'
+  gem 'activerecord', '~> 4.0.0'
 
   gem 'database_cleaner', '~> 1.6'
   gem 'ffaker', '~> 2.11'
@@ -88,7 +88,7 @@ appraise 'ar-4.1' do
 end
 
 appraise 'ar-4.2' do
-  gem 'activerecord', '~> 4.2'
+  gem 'activerecord', '~> 4.2.0'
 
   gem 'database_cleaner', '~> 1.6'
   gem 'ffaker', '~> 2.11'
@@ -103,43 +103,43 @@ appraise 'ar-4.2' do
 end
 
 appraise 'ar-5.0' do
-  gem 'activerecord', '~> 5.0'
+  gem 'activerecord', '~> 5.0.0'
 
   gem 'sqlite3', '< 1.4'
 end
 
 appraise 'ar-5.1' do
-  gem 'activerecord', '~> 5.1'
+  gem 'activerecord', '~> 5.1.0'
 end
 
 appraise 'ar-5.2' do
-  gem 'activerecord', '~> 5.2'
+  gem 'activerecord', '~> 5.2.0'
 end
 
 appraise 'ar-6.0' do
-  gem 'activerecord', '~> 6.0'
+  gem 'activerecord', '~> 6.0.0'
 end
 
 appraise 'ar-6.1' do
-  gem 'activerecord', '~> 6.1'
+  gem 'activerecord', '~> 6.1.0'
 end
 
 appraise 'ar-7.0' do
-  gem 'activerecord', '~> 7.0'
+  gem 'activerecord', '~> 7.0.0'
 end
 
 appraise 'ar-7.1' do
-  gem 'activerecord', '~> 7.1'
+  gem 'activerecord', '~> 7.1.0'
 end
 
 appraise 'ar-7.2' do
-  gem 'activerecord', '~> 7.2'
+  gem 'activerecord', '~> 7.2.0'
 end
 
 appraise 'ar-8.0' do
-  gem 'activerecord', '~> 8.0'
+  gem 'activerecord', '~> 8.0.0'
 end
 
 appraise 'ar-8.1' do
-  gem 'activerecord', '~> 8.1'
+  gem 'activerecord', '~> 8.1.0'
 end

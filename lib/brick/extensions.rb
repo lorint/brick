@@ -705,6 +705,75 @@ module ActiveRecord
       self
     end
 
+    # Build out an AR relation that queries for a list of objects, and include all the appropriate JOINs to later apply DSL using #brick_descrip
+    def brick_list(wheres = nil)
+      selects = klass._pk_as_array.each_with_object([]) { |pk, s| s << pk unless s.include?(pk) }
+      # Get foreign keys for anything marked to be auto-preloaded, or a self-referencing JOIN
+      klass_cols = klass.column_names
+      reflect_on_all_associations.each do |a|
+        selects << a.foreign_key if a.belongs_to? &&
+                                    (preload_values.include?(a.name) ||
+                                     (!a.options[:polymorphic] && a.klass == klass && klass_cols.include?(a.foreign_key))
+                                    )
+      end
+
+      # ActiveStorage compatibility
+      selects << 'service_name' if klass.name == 'ActiveStorage::Blob' && ::ActiveStorage::Blob.columns_hash.key?('service_name')
+      selects << 'blob_id' if klass.name == 'ActiveStorage::Attachment' && ::ActiveStorage::Attachment.columns_hash.key?('blob_id')
+      # Pay gem compatibility
+      selects << 'processor' if klass.name == 'Pay::Customer' && Pay::Customer.columns_hash.key?('processor')
+      selects << 'customer_id' if klass.name == 'Pay::Subscription' && Pay::Subscription.columns_hash.key?('customer_id')
+
+      pieces, my_dsl = klass.brick_parse_dsl(join_array = ::Brick::JoinArray.new, [], translations = {}, false, nil, true)
+      if wheres
+        where_values_hash = (where_values_hash || {}).merge(wheres)
+      end
+      _brick_querying(
+        selects, where_values_hash, nil, translations: translations, join_array: join_array,
+        cust_col_override: { '_br' => (descrip_cols = [pieces, my_dsl]) },
+        brick_col_names: true
+      )
+      self.order_values = ["#{_br_quoted_name(klass.table_name)}.#{_br_quoted_name(klass.primary_key)}"]
+      [self.select(selects), descrip_cols]
+    end
+
+    # Accommodate when a relation gets queried for a model, and in that model it has an #after_initialize block
+    # which references attributes that were not originally included as part of the select_values.
+    def brick_(method, *args, brick_orig_relation: nil, **kwargs, &block)
+      begin
+        send(method, *args, **kwargs, &block) # method will be something like :uniq or :each
+      rescue ActiveModel::MissingAttributeError => e
+        if e.message.start_with?('missing attribute: ') &&
+           klass.column_names.include?(col_name = e.message[19..-1])
+          (dup_rel = dup).select_values << col_name
+          ret = dup_rel.brick_(method, *args, brick_orig_relation: (brick_orig_relation ||= self), **kwargs, &block)
+          always_loads = (::Brick.config.always_load_fields ||= {})
+
+          # Find the most parent STI superclass for this model, and apply an always_load_fields entry for this missing column
+          has_field = false
+          this_model = klass
+          loop do
+            has_field = true if always_loads.key?(this_model.name) && always_loads[this_model.name]&.include?(col_name)
+            break if has_field || (next_model = this_model.superclass).abstract_class? || next_model == ActiveRecord::Base
+            this_model = next_model
+          end
+          unless has_field
+            (brick_orig_relation || self).instance_variable_set(:@brick_new_alf, ((always_loads[this_model.name] ||= []) << col_name))
+          end
+
+          if self.object_id == brick_orig_relation.object_id
+            puts "*** WARNING: Missing field#{'s' if @brick_new_alf.length > 1}!
+Might want to add this in your brick.rb:
+  ::Brick.always_load_fields = { #{klass.name.inspect} => #{@brick_new_alf.inspect} }"
+            remove_instance_variable(:@brick_new_alf)
+          end
+          ret
+        else
+          []
+        end
+      end
+    end
+
     def _brick_querying(*args, grouping: nil, withhold_ids: nil, params: {}, order_by: nil, translations: {},
                         join_array: ::Brick::JoinArray.new,
                         cust_col_override: nil,
@@ -799,10 +868,10 @@ module ActiveRecord
         else
           left_outer_joins!(join_array)
         end
+        @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
       end
 
       id_for_tables = Hash.new { |h, k| h[k] = [] }
-      field_tbl_names = Hash.new { |h, k| h[k] = {} }
       used_col_aliases = {} # Used to make sure there is not a name clash
 
       # CUSTOM COLUMNS
@@ -1188,38 +1257,6 @@ JOIN (SELECT #{hm_selects.map { |s| _br_quoted_name("#{'br_t0.' if from_clause}#
       wheres unless wheres.empty? # Return the specific parameters that we did use
     end
 
-    # Build out an AR relation that queries for a list of objects, and include all the appropriate JOINs to later apply DSL using #brick_descrip
-    def brick_list(wheres = nil)
-      selects = klass._pk_as_array.each_with_object([]) { |pk, s| s << pk unless s.include?(pk) }
-      # Get foreign keys for anything marked to be auto-preloaded, or a self-referencing JOIN
-      klass_cols = klass.column_names
-      reflect_on_all_associations.each do |a|
-        selects << a.foreign_key if a.belongs_to? &&
-                                    (preload_values.include?(a.name) ||
-                                     (!a.options[:polymorphic] && a.klass == klass && klass_cols.include?(a.foreign_key))
-                                    )
-      end
-
-      # ActiveStorage compatibility
-      selects << 'service_name' if klass.name == 'ActiveStorage::Blob' && ::ActiveStorage::Blob.columns_hash.key?('service_name')
-      selects << 'blob_id' if klass.name == 'ActiveStorage::Attachment' && ::ActiveStorage::Attachment.columns_hash.key?('blob_id')
-      # Pay gem compatibility
-      selects << 'processor' if klass.name == 'Pay::Customer' && Pay::Customer.columns_hash.key?('processor')
-      selects << 'customer_id' if klass.name == 'Pay::Subscription' && Pay::Subscription.columns_hash.key?('customer_id')
-
-      pieces, my_dsl = klass.brick_parse_dsl(join_array = ::Brick::JoinArray.new, [], translations = {}, false, nil, true)
-      if wheres
-        where_values_hash = (where_values_hash || {}).merge(wheres)
-      end
-      _brick_querying(
-        selects, where_values_hash, nil, translations: translations, join_array: join_array,
-        cust_col_override: { '_br' => (descrip_cols = [pieces, my_dsl]) },
-        brick_col_names: true
-      )
-      order_values = "#{_br_quoted_name(klass.table_name)}.#{_br_quoted_name(klass.primary_key)}"
-      [self.select(selects), descrip_cols]
-    end
-
     # Smart Brick #where that automatically adds the inner JOINs when you have a query like:
     #   Customer.brick_where('orders.order_details.order_date' => '2005-1-1', 'orders.employee.first_name' => 'Nancy')
     # Way to make it a more intrinsic part of ActiveRecord
@@ -1235,12 +1272,14 @@ JOIN (SELECT #{hm_selects.map { |s| _br_quoted_name("#{'br_t0.' if from_clause}#
             (ja ||= ::Brick::JoinArray.new).add_parts(ref_parts)
           end
         end
+        conditions = opts
         if ja&.present?
           if ActiveRecord.version < Gem::Version.new('4.2')
             self.joins_values += ja # Same as:  joins!(ja)
           else
             self.joins!(ja)
           end
+          @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
           conditions = opts.each_with_object({}) do |v, s|
             if (ref_parts = v.first.split('.')).length > 1 &&
                (tbl = brick_links[ref_parts[0..-2].join('.')])
@@ -1255,48 +1294,7 @@ JOIN (SELECT #{hm_selects.map { |s| _br_quoted_name("#{'br_t0.' if from_clause}#
       self.where!(conditions)
     end
 
-    # Accommodate when a relation gets queried for a model, and in that model it has an #after_initialize block
-    # which references attributes that were not originally included as part of the select_values.
-    def brick_(method, *args, brick_orig_relation: nil, **kwargs, &block)
-      begin
-        send(method, *args, **kwargs, &block) # method will be something like :uniq or :each
-      rescue ActiveModel::MissingAttributeError => e
-        if e.message.start_with?('missing attribute: ') &&
-           klass.column_names.include?(col_name = e.message[19..-1])
-          (dup_rel = dup).select_values << col_name
-          ret = dup_rel.brick_(method, *args, brick_orig_relation: (brick_orig_relation ||= self), **kwargs, &block)
-          always_loads = (::Brick.config.always_load_fields ||= {})
-
-          # Find the most parent STI superclass for this model, and apply an always_load_fields entry for this missing column
-          has_field = false
-          this_model = klass
-          loop do
-            has_field = true if always_loads.key?(this_model.name) && always_loads[this_model.name]&.include?(col_name)
-            break if has_field || (next_model = this_model.superclass).abstract_class? || next_model == ActiveRecord::Base
-            this_model = next_model
-          end
-          unless has_field
-            (brick_orig_relation || self).instance_variable_set(:@brick_new_alf, ((always_loads[this_model.name] ||= []) << col_name))
-          end
-
-          if self.object_id == brick_orig_relation.object_id
-            puts "*** WARNING: Missing field#{'s' if @brick_new_alf.length > 1}!
-Might want to add this in your brick.rb:
-  ::Brick.always_load_fields = { #{klass.name.inspect} => #{@brick_new_alf.inspect} }"
-            remove_instance_variable(:@brick_new_alf)
-          end
-          ret
-        else
-          []
-        end
-      end
-    end
-
   private
-
-    def shift_or_first(ary)
-      ary.length > 1 ? ary.shift : ary.first
-    end
 
     def unique63(name, previous)
       name = name[0..62] if name.length > 63
@@ -1373,7 +1371,7 @@ Might want to add this in your brick.rb:
   end
 end
 
-if Object.const_defined?('ActionView')
+if Gem.loaded_specs.key?('rails') # Object.const_defined?('ActionView')
   require 'brick/rails'
   require 'brick/rails/form_tags'
   require 'brick/rails/form_builder'
@@ -3080,7 +3078,7 @@ module Brick
   # rubocop:disable Style/CommentedKeyword
   module Extensions
     MAX_ID = Arel.sql('MAX(id)')
-    IS_AMOEBA = Gem.loaded_specs['amoeba']
+    IS_AMOEBA = Gem.loaded_specs.key?('amoeba')
 
     def self.included(base)
       base.send :extend, ClassMethods

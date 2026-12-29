@@ -203,9 +203,9 @@ module Brick::Rails::FormTags
                        # ... and either not restricting Carrierwave, or under the defined Carrierwave attachment limit?
                        (!(limit_carrierwave = ::Brick.config.limit_carrierwave) ||
                          (limit_carrierwave.is_a?(Numeric) &&
-                         (carrierwave_count = instance_variable_get(:@_carrierwave_count) || 0) &&
-                         ((carrierwave_count += 1) < limit_carrierwave) &&
-                         instance_variable_set(:@_carrierwave_count, carrierwave_count)
+                          (carrierwave_count = instance_variable_get(:@_carrierwave_count) || 0) &&
+                          ((carrierwave_count += 1) < limit_carrierwave) &&
+                          instance_variable_set(:@_carrierwave_count, carrierwave_count)
                          )
                        )
                    "<img class=\"thumbImg\" src=\"#{url}\" title=\"#{val}\">"

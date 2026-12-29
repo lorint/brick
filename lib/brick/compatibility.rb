@@ -29,7 +29,7 @@ if ActiveRecord.version < ::Gem::Version.new('6.0a') && ::Gem::Version.new(RUBY_
 end
 
 # Allow ActiveSupport >= 6.0 to work along with newer versions of the concurrent-ruby gem
-require 'logger' if Gem.loaded_specs['concurrent-ruby']&.version >= ::Gem::Version.new('1.3.5') && Gem.loaded_specs['logger']
+require 'logger' if Gem.loaded_specs['concurrent-ruby']&.version >= ::Gem::Version.new('1.3.5') && !Gem.loaded_specs.key?('logger')
 
 # Allow ActiveRecord < 3.2 to work with Ruby 2.7 and later
 if ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('2.7')
@@ -122,7 +122,7 @@ if Object.const_defined?('ActionPack') && !ActionPack.respond_to?(:version)
     end
   end
 end
-if Gem.loaded_specs['actionview']
+if Gem.loaded_specs.key?('actionview')
   require 'action_view' # Needed for Rails <= 4.0
   module ::ActionView
     if Object.const_defined?('ActionView') && !ActionView.respond_to?(:version)
@@ -163,7 +163,7 @@ if ActiveRecord.version < ::Gem::Version.new('5.0') && ::Gem::Version.new(RUBY_V
   if ::Gem::Version.new(RUBY_VERSION) >= ::Gem::Version.new('3.1')
     # @@schemes fix for global_id gem < 1.0
     URI.class_variable_set(:@@schemes, {}) unless URI.class_variables.include?(:@@schemes)
-    if Gem::Dependency.new('puma').matching_specs.present?
+    if Gem.loaded_specs.key?('puma')
       require 'rack/handler/puma'
       module Rack::Handler::Puma
         class << self
@@ -189,7 +189,7 @@ end
 
 # In ActiveSupport older than 8.1, the quirks_mode keyword argument is passed when #to_json is called.  This is
 # incompatible with the JSON gem v3.0 and newer.
-if Object.const_defined?('ActiveSupport') && ActiveRecord.version < ::Gem::Version.new('8.1') && Gem.loaded_specs['json'].version >= ::Gem::Version.new('3.0')
+if Object.const_defined?('ActiveSupport') && ActiveRecord.version < ::Gem::Version.new('8.1') && Gem.loaded_specs['json']&.version&.>=(::Gem::Version.new('3.0'))
   module ActiveSupport::JSON
     class << self
       def decode(json)
