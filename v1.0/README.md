@@ -168,19 +168,13 @@ the various "Autogenerate ___ Files" sections.
 | 1.0            | 1-stable   | v1.x   | >= 2.3.5 | >= 3.1       |
 
 Brick will work with Rails 3.1 and onwards, and Rails 4.2.0 and above are officially supported.
+It has been tested the most under Rails 8.2.
 
 Compatibility with major Rails projects is _very_ strong -- this gem can be dropped directly into a
+[Campfire](https://github.com/basecamp/once-campfire) / [Fizzy](https://github.com/basecamp/fizzy) /
 [Mastodon](https://github.com/mastodon/mastodon) / [Canvas LMS](https://github.com/instructure/canvas-lms) /
 [railsdevs](https://github.com/joemasilotti/railsdevs.com) / etc project and things will just **WORK**!
-Might want to set up an initializer that points things to their own path by using `::Brick.path_prefix = 'admin'`.
-
-When used with _really_ old versions of Rails, 4.x and older, Brick automatically applies various
-compatibility patches so it will run under _much_ newer versions of Ruby than would normally be
-allowed -- for instance, Ruby 2.7.8 works just fine with apps from Rails 3.1 all the way up to 7.1!
-It's all due to the various patches put in place as the gem starts up.  This makes it easier to test
-the broad range of supported versions of ActiveRecord without the headaches of having to use older
-versions of Ruby.  These patches not only allow Brick to run, but also will allow many other full
-Rails apps to run perfectly fine (and more securely / much faster) by using a newer Ruby.
+Might want to set up an initializer that points things to their own path by using `::Brick.path_prefix = 'admin'` so you immediately get an admin panel available from http://localhost/admin/brick_status.
 
 A few other enhancements have been provided as well -- for instance, when eager loading related
 objects using .includes then normally every column in all tables would be queried:
@@ -257,6 +251,13 @@ geolocation data types, [oracle_enhanced adapter](https://github.com/rsim/oracle
 Oracle databases, and [ActiveUUID](https://github.com/jashmenn/activeuuid) in order
 to use uuids with MySQL or Sqlite databases.
 
+When used with _really_ old versions of Rails, like 4.x and older, Brick automatically applies various
+compatibility patches so it will run under _much_ newer versions of Ruby than would normally be
+allowed -- for instance, Ruby 2.7.8 works just fine with apps from Rails 3.1 all the way up to 7.1!
+It's all due to the various patches put in place as the gem starts up.  These patches not only allow
+Brick to run, but also will allow many other full Rails apps to run perfectly fine (and more securely
+/ much faster) by using a newer Ruby.
+
 ### 1.b. Installation
 
 1. Add Brick to your `Gemfile` and bundle.
@@ -279,7 +280,7 @@ starting up:
 ```
 Lorins-Macbook:example_oracle lorin$ bin/rails s
 => Booting Puma
-=> Rails 7.1.3 application starting in development
+=> Rails 7.1.6 application starting in development
 => Run `rails server --help` for more startup options
 
 Classes that can be built from tables:  Path:
@@ -788,16 +789,16 @@ and also since you can't easily predict the alias names that will get chosen for
 
 After investigating this resulting SQL, you would discover that the first time **airports** is JOINed in, it is called just that, and the second time, it gets called **arrival_flights** for whatever reason (even though it really is the **airports** table, and just JOINed another time).  Similar for **cities** -- first time when JOINed for departure airport it is just **cities**, and the second time JOINed to find the arrival city, it gets called **cities_airports**.  Knowing this, you could write this final query:
 
-```
-3.3.0 :004 > Flight.joins(departure: :city, arrival: :city)
-                   .pluck(:dt, 'airports.code AS departure_code',
-                               'cities.name AS departure_city',
-                               'arrivals_flights.code AS arrival_code',
-                               'cities_airports.name AS arrival_city')
+```ruby
+3.3.14 :004 > Flight.joins(departure: :city, arrival: :city)
+                    .pluck(:dt, 'airports.code AS departure_code',
+                                'cities.name AS departure_city',
+                                'arrivals_flights.code AS arrival_code',
+                                'cities_airports.name AS arrival_city')
  =>
 [[Wed, 27 Mar 2024, "LHR", "London", "BCN", "Barcelona"],
  [Fri, 29 Mar 2024, "AMS", "Amsterdam", "CDG", "Paris"]]
-3.3.0 :005 >
+3.3.14 :005 >
 ```
 
 This is all a bit brittle.  What if (God forbid) Arel were to change the way that it assigns correlation names?  I mean, it probably won't because so many people have now hard-coded these alias names in place in this kind of way, so there would be a full-on uprising if it started working differently.  Then everyone would have to change those Arel-ish names around that they'd put into the `.select()` and `.where()` and `.pluck()` parts of their AR queries.  Balderdash!
@@ -1152,7 +1153,7 @@ can specify the instance name as part of the **host** parameter like this: **loc
 
 ## Intellectual Property
 
-Copyright (c) 2026 Lorin Thwaits (lorint@gmail.com)
+Copyright (c) 2027 Lorin Thwaits (lorint@gmail.com)
 Released under the MIT licence.
 
 [5]: https://github.com/lorint/brick/blob/master/docs/CONTRIBUTING.md

@@ -90,7 +90,7 @@ end
 # and routes based on those available relations.
 require 'brick/config'
 require 'brick/reflect_tables'
-if Gem::Dependency.new('rails').matching_specs.present?
+if Gem.loaded_specs.key?('rails')
   require 'rails'
   # require 'brick/rails'
 end
@@ -1414,7 +1414,7 @@ ActiveSupport.on_load(:active_record) do
         @join_root.children.each { |child| construct_tables! @join_root, child }
       end
 
-    else # For ActiveRecord 5.2 - 7.1
+    else # For ActiveRecord 5.2 - 8.2
 
       def initialize(base, table, associations, join_type = nil)
         tree = self.class.make_tree associations
@@ -1427,6 +1427,8 @@ ActiveSupport.on_load(:active_record) do
 
         @join_root = JoinBase.new(base, table, build(tree, base))
         @join_type = join_type if join_type
+        @remappers = {} if self.private_methods.include?(:remapper)
+        @primary_key_aliases = {} if self.private_methods.include?(:primary_key_aliases)
       end
     end
   end
@@ -1543,7 +1545,7 @@ end
 
 # By default the awesome_nested_set gem from CollectiveIdea does not prefix the ORDER BY column with its table name.
 # You can see this snag in action in the popular Spree project -- check out the Taxonomy model.  Here is a fix:
-if Gem::Dependency.new('awesome_nested_set').matching_specs.present?
+if Gem.loaded_specs.key?('awesome_nested_set')
   require 'awesome_nested_set/columns'
   ::CollectiveIdea::Acts::NestedSet::Columns.class_exec do
     alias _brick_order_column_name order_column_name
@@ -1594,6 +1596,7 @@ module ActiveRecord
       end
 
     elsif private_instance_methods.include?(:classify_join_values) # AR >= 8.2
+      # This change is necessary due to:  https://github.com/rails/rails/commit/1c339c70261
       alias _brick_classify_join_values classify_join_values
       def classify_join_values(associations)
         result = _brick_classify_join_values(associations)
@@ -1752,7 +1755,7 @@ module ActiveRecord
 end
 
 # Now the Ransack Polyamorous version of #build
-if Gem::Dependency.new('ransack').matching_specs.present?
+if Gem.loaded_specs.key?('ransack')
   begin # First try the new way of requiring Polyamorous
     require 'polyamorous/activerecord/join_dependency'
   rescue LoadError => e

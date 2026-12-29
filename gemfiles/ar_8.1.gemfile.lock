@@ -60,7 +60,7 @@ GEM
     drb (2.3.0)
     duty_free (1.0.10)
       activerecord (>= 3.0)
-    erb (6.0.7)
+    erb (6.1.0)
     erubi (1.13.1)
     fancy_gets (0.1.10)
     ffaker (2.25.0)

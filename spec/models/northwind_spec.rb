@@ -4,6 +4,7 @@
 # https://stackoverflow.com/questions/51955217/import-data-from-csv-into-two-tables-in-rails
 
 require 'spec_helper'
+require 'brick/join_array'
 
 # Examples
 # ========
@@ -2636,6 +2637,50 @@ RSpec.describe 'Employee', type: :model do
       [569,               214,         77,            8,              9,              91]
       # # For the entire set of data, all orders
       # [2155,              830,         77,            8,              9,              91]
+    )
+  end
+
+  # it 'should be able to use #brick_select to create appropriate JOINs' do
+  #   import_stuff
+
+  #   rel = Order.brick_select(:id, 'order_details.product.product_name', 'customer.company_name')
+  #   expect(rel.brick_links).to eq(
+  #     {
+  #       "" => "orders",
+  #       "order_details.product" => "products",
+  #       "order_details" => "order_details",
+  #       "customer" => "customers"
+  #     }
+  #   )
+  # end
+
+  # it 'should be able to use #brick_where to create appropriate JOINs' do
+  #   import_stuff
+
+  #   rel = Order.brick_where('employee.first_name' => 'Nancy')
+  #   expect(rel.brick_links).to eq(
+  #     {
+  #       "" => "orders",
+  #       "employee" => "employees"
+  #     }
+  #   )
+
+  # end
+
+  it 'should be able to use #brick_where and #brick_select together to create appropriate JOINs' do
+    import_stuff
+
+    rel = Order.brick_where('employee.first_name' => 'Nancy')
+               .brick_select(:id, 'order_details.product.product_name', 'customer.company_name')
+
+    expect(rel.brick_links).to eq(
+      {
+        "" => "orders",
+        "order_details.product" => "products",
+        "order_details" => "order_details",
+        "employee" => "employees",
+        "customer" => "customers"
+      }
     )
   end
 end
