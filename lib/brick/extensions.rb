@@ -713,43 +713,30 @@ module ActiveRecord
       end
     end
 
-    # %%% Old one:
-    # # Smart Brick #where that automatically adds the inner JOINs when you have a query like:
-    # #   Customer.brick_where('orders.order_details.order_date' => '2005-1-1', 'orders.employee.first_name' => 'Nancy')
-    # # Way to make it a more intrinsic part of ActiveRecord
-    # # alias _brick_where! where!
-    # # def where!(opts, *rest)
-    # def brick_where(opts)
-    #   if opts.is_a?(Hash)
-    #     # && joins_values.empty? # Make sure we don't step on any toes if they've already specified JOIN things
-    #     ja = nil
-    #     opts.each do |k, v|
-    #       # JOIN in all the same ways as the pathing describes
-    #       if k.is_a?(String) && (ref_parts = k.split('.')).length > 1
-    #         (ja ||= ::Brick::JoinArray.new).add_parts(ref_parts)
-    #       end
-    #     end
-    #     conditions = opts
-    #     if ja&.present?
-    #       if ActiveRecord.version < Gem::Version.new('4.2')
-    #         self.joins_values += ja # Same as:  joins!(ja)
-    #       else
-    #         self.joins!(ja)
-    #       end
-    #       @_brick_links = @_brick_rel_dup = nil # Cause brick_links to be recalculated
-    #       conditions = opts.each_with_object({}) do |v, s|
-    #         if (ref_parts = v.first.split('.')).length > 1 &&
-    #            (tbl = brick_links[ref_parts[0..-2].join('.')])
-    #           s["#{tbl}.#{ref_parts.last}"] = v.last
-    #         else
-    #           s[v.first] = v.last
-    #         end
-    #       end
-    #     end
-    #   end
-    #   # If you want it to be more intrinsic with ActiveRecord, do this instead:  super(conditions, *rest)
-    #   self.where!(conditions)
-    # end
+    def brick_having(opts)
+      if opts.is_a?(Hash)
+        _brick_expand_dotted(opts.keys) do |sql_names|
+          if sql_names&.present?
+            self.having!(sql_names.zip(opts.values).to_h)
+          else
+            self.having!(opts)
+          end
+        end
+      else
+        self.having!(opts)
+      end
+    end
+
+    def brick_order(*args)
+      orders = args[0].is_a?(Array) ? args[0] : args
+      _brick_expand_dotted(orders) do |sql_names|
+        if sql_names&.present?
+          self.order!(sql_names)
+        else
+          self.order!(orders)
+        end
+      end
+    end
 
     # Smart Brick #select and #pluck that work along with the main querying engine
     def brick_select(*args)
