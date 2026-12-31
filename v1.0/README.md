@@ -48,7 +48,7 @@ https://user-images.githubusercontent.com/5301131/184541537-99b37fc6-ed5e-46e9-9
 | Version        | Documentation                                         |
 | -------------- | ----------------------------------------------------- |
 | Unreleased     | https://github.com/lorint/brick/blob/master/README.md |
-| 1.0.256        | https://github.com/lorint/brick/blob/v1.0/README.md   |
+| 1.0.258        | https://github.com/lorint/brick/blob/v1.0/README.md   |
 
 One core goal behind The Brick is to adhere as closely as possible to Rails conventions.  As
 such, models, controllers, and views are treated independently.  You can use this tool to only
@@ -143,7 +143,8 @@ the various "Autogenerate ___ Files" sections.
 - [2. Programmatic Enhancements](#2-programmatic-enhancements)
   - [2.a. Using brick_select and brick_pluck](#2a-using-brick_select-and-brick_pluck)
   - [2.b. Using brick_where](#2b-using-brick_where)
-  - [2.c. Seeing the Resulting JOIN Strategy and SQL Used](#2c-seeing-the-resulting-join-strategy-and-sql-used)
+  - [2.c. Using brick_group, brick_having, and brick_order](#2c-using-brick_group-brick_having-and-brick_order)
+  - [2.d. Seeing the Resulting JOIN Strategy](#2c-seeing-the-resulting-join-strategy)
 - [3. More Fancy Associations](#3-more-fancy-associations)
   - [3.a. Self-referencing models](#3a-self-referencing-models)
   - [3.b. Polymorphic Inheritance](#3b-polymorphic-inheritance)
@@ -821,7 +822,7 @@ then it automatically adds appropriate `.joins()` entries for you.  For instance
 model UserPost there is a boolean for `liked`.  With this, if you wanted to find all posts which a given user
 had liked, you could do:
 
-```
+```ruby
 Post.brick_where('user_posts.user.id' => my_user.id, 'user_posts.liked' => true)
 ```
 
@@ -829,6 +830,32 @@ And then the resulting SQL would automatically include JOINs for the related tab
 alias names for those tables in the WHERE clause:
 ```
 Post Load (1.6ms)  SELECT "posts".* FROM "posts" INNER JOIN "user_posts" ON "user_posts"."post_id" = "posts"."id" INNER JOIN "users" ON "users"."id" = "user_posts"."user_id" WHERE "users"."id" = $1 AND "user_posts"."liked" = $2 ORDER BY "posts"."id" ASC  [["id", 5], ["liked", true]]
+```
+
+### 2.c. Using brick_group, brick_having, and brick_order
+
+In just the same kind of way as you can use the other programming enhancements **brick_select** and **brick_where**, you can also do the same for grouping with GROUP BY (**brick_group**), adding a HAVING clause (**brick_having**), and ORDER BY (**brick_order**).  Here's an [example using Northwind data]() where you can see that it all works just like you would expect it to:
+```ruby
+3.3.14 :008 > Order.brick_where('employee.first_name' => 'Nancy')
+                   .brick_group('order_details.product.category.category_name')
+                   .brick_having('COUNT(*) > 5')
+                   .brick_select('order_details.product.category.category_name', 'order_details.product.product_name', 'customer.company_name', 'COUNT(*) AS count')
+                   .brick_order('customer.company_name DESC', 'order_details.product.category.category_name', 'order_details.product.product_name')
+=> [#<Order:0x00000001034507a0 category_name: "Seafood", product_name: "Inlagd Sill", company_name: "Wartian Herkku", count: 16, id: nil>,
+    #<Order:0x0000000103450660 category_name: "Confections", product_name: "Sir Rodney's Marmalade", company_name: "Tradição Hipermercados", count: 12, id: nil>,
+    #<Order:0x0000000103450520 category_name: "Beverages", product_name: "Chang", company_name: "Ernst Handel", count: 14, id: nil>,
+    #<Order:0x00000001034503e0 category_name: "Condiments", product_name: "Chef Anton's Gumbo Mix", company_name: "Ernst Handel", count: 7, id: nil>,
+    #<Order:0x00000001034502a0 category_name: "Dairy Products", product_name: "Mascarpone Fabioli", company_name: "Ernst Handel", count: 21, id: nil>]
+3.3.14 :009 >
+```
+
+### 2.d. Seeing the Resulting JOIN Strategy
+
+When you use multiple of these on the same relation, they keep track of all the JOINed tables by storing all the JOIN hierarchy info in the **@_brick_join_array** instance variable on the ActiveRecord::Relation object.  You can also examine the correlation names which AREL will have chosen for each table that is JOINed.  By default this is not surfaced to be available at runtime, so normally quite difficult to determine.  But Brick makes this easy to examine by referencing **brick_links** on the relation:
+
+```ruby
+Post.brick_where('user_posts.user.id' => my_user.id, 'user_posts.liked' => true).brick_links
+=> {"" => "posts", "user_posts" => "user_posts", "user_posts.users" => "users"}
 ```
 
 

@@ -2667,12 +2667,14 @@ RSpec.describe 'Employee', type: :model do
 
   # end
 
-  it 'should be able to use #brick_where, #brick_group, and #brick_select together to create appropriate JOINs' do
+  it 'should be able to use #brick_where, #brick_group, #brick_having, #brick_select, and #brick_order together to create appropriate JOINs' do
     import_stuff
 
     rel = Order.brick_where('employee.first_name' => 'Nancy')
                .brick_group('order_details.product.category.category_name')
+               .brick_having('COUNT(*) > 5')
                .brick_select('order_details.product.category.category_name', 'order_details.product.product_name', 'customer.company_name', 'COUNT(*) AS count')
+               .brick_order('customer.company_name DESC', 'order_details.product.category.category_name', 'order_details.product.product_name')
 
     expect(rel.brick_links).to eq(
       {
@@ -2684,5 +2686,13 @@ RSpec.describe 'Employee', type: :model do
         "order_details.product.category" => "categories"
       }
     )
+
+    expect(rel.map(&:attributes)).to eq([
+      { "id" => nil, "category_name" => "Seafood", "product_name" => "Inlagd Sill", "company_name" => "Wartian Herkku", "count" => 16 },
+      { "id" => nil, "category_name" => "Confections", "product_name" => "Sir Rodney's Marmalade", "company_name" => "Tradição Hipermercados", "count" => 12 },
+      { "id" => nil, "category_name" => "Beverages", "product_name" => "Chang", "company_name" => "Ernst Handel", "count" => 14 },
+      { "id" => nil, "category_name" => "Condiments", "product_name" => "Chef Anton's Gumbo Mix", "company_name" => "Ernst Handel", "count" => 7 },
+      { "id" => nil, "category_name" => "Dairy Products", "product_name" => "Mascarpone Fabioli", "company_name" => "Ernst Handel", "count" => 21 }
+    ])
   end
 end
